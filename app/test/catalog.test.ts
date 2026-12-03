@@ -20,12 +20,14 @@ describe('the catalog', () => {
 /** every file under a folder */
 const files = (dir: string): string[] => readdirSync(dir).flatMap((f) => (statSync(join(dir, f)).isDirectory() ? files(join(dir, f)) : [join(dir, f)]))
 
-describe('nothing leaves the Mac', () => {
-  it('only model downloads (pinned URLs) and whisper-server on 127.0.0.1 make requests; the update check is electron-updater', () => {
+describe('application network boundaries', () => {
+  it('limits requests to the reviewed model, transcription, calendar and optional research entry points', () => {
     const src = join(__dirname, '../src')
-    // files allowed to make requests: model downloads from the catalog's pinned URLs, whisper-server on 127.0.0.1
-    // and the person's own calendar link (Windows and Linux), straight from this computer to their calendar provider
-    const allowed = new Set(['main/downloader.ts', 'main/asr/server.ts', 'main/asr/transcribe.ts', 'main/calendarLink/get.ts'])
+    const allowed = new Set([
+      'main/downloader.ts', 'main/asr/server.ts', 'main/asr/transcribe.ts', 'main/calendarLink/get.ts',
+      // Operator-configured research uses HTTPS from main and sends meeting text after an explicit preview confirmation.
+      'main/researchPublish.ts',
+    ])
     const calls = files(src).filter((f) => /\.(ts|tsx)$/.test(f))
       .filter((f) => /(?<![.\w]|async )fetch\(|(\?\?|=) fetch\b|net\.request|from 'node:https?'|require\('https?'\)|new WebSocket|XMLHttpRequest|raw\.githubusercontent/.test(readFileSync(f, 'utf8')))
       .map((f) => f.slice(src.length + 1).replaceAll('\\', '/'))

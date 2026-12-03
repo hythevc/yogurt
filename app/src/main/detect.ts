@@ -1,4 +1,5 @@
 import type { CalEvent } from './calendar'
+import { PRODUCT_NAME } from '../shared/product'
 
 export type MicApp = { bundleId: string; name: string; /** the window's title, when known */ title?: string }
 export type Signals = { micApps: MicApp[]; events: CalEvent[]; recording: boolean; /** owners confirmed by NSRunningApplication */ runningApps?: string[] }
@@ -64,8 +65,12 @@ const HELPERS_BY_OS: Record<string, Record<string, string>> = {
   win32: { 'cpthost.exe': 'zoom.exe', 'zoomwebviewhost.exe': 'zoom.exe' },
   linux: {},
 }
-/** Yogurt's own recorder holds the mic while it records; yogurt-system lists it like any app off a Mac */
-const OWN_BY_OS: Record<string, string[]> = { darwin: [], win32: ['yogurt-audio.exe', 'yogurt.exe'], linux: ['yogurt-audio', 'yogurt', 'Yogurt'] }
+/** Our recorder holds the mic while it records; yogurt-system lists it like any app off a Mac. */
+const OWN_BY_OS: Record<string, string[]> = {
+  darwin: [],
+  win32: ['yogurt-audio.exe', `${PRODUCT_NAME.toLowerCase()}.exe`],
+  linux: ['yogurt-audio', PRODUCT_NAME, PRODUCT_NAME.toLowerCase(), `${PRODUCT_NAME.toLowerCase()}-bin`],
+}
 let APPS = MAC_APPS
 let HELPERS = MAC_HELPERS
 let OWN: string[] = []

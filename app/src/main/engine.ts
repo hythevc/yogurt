@@ -1,5 +1,6 @@
 import { utilityProcess, type UtilityProcess } from 'electron'
 import type { EngineEvent, EngineMessage, EngineRequest } from '../shared/engine-protocol'
+import { PRODUCT_NAME } from '../shared/product'
 import type { GpuProbe } from './hardware'
 
 export class InsufficientMemoryError extends Error { name = 'InsufficientMemoryError' }
@@ -92,7 +93,7 @@ export class UtilityEngine implements Engine {
 
   private ensure(): UtilityProcess {
     if (this.proc) return this.proc
-    const proc = utilityProcess.fork(this.workerPath, [], { serviceName: 'Yogurt Notes', ...(this.cpuOnly ? { env: { ...process.env, YOGURT_ENGINE_GPU: 'off' } } : {}) })
+    const proc = utilityProcess.fork(this.workerPath, [], { serviceName: `${PRODUCT_NAME} Notes`, ...(this.cpuOnly ? { env: { ...process.env, YOGURT_ENGINE_GPU: 'off' } } : {}) })
     this.loaded = false
     proc.on('message', (e: EngineEvent) => {
       const p = this.pending.get(e.id)

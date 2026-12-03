@@ -1,13 +1,15 @@
+import { transcriptLineKey, type TranscriptLineIdentity } from './transcript'
+
 export type TranscriptMatch = { key: string; start: number; end: number }
 
 /** Literal, case-insensitive occurrences. RegExp offsets refer to the original UTF-16 text, even when case folding changes length. */
-export function transcriptMatches(lines: ReadonlyArray<{ track: string; startMs: number; text: string }>, query: string): TranscriptMatch[] {
+export function transcriptMatches(lines: ReadonlyArray<TranscriptLineIdentity & { text: string }>, query: string): TranscriptMatch[] {
   const text = query.trim()
   if (!text) return []
   const pattern = new RegExp(text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'giu')
   const matches: TranscriptMatch[] = []
   for (const line of lines) {
-    for (const match of line.text.matchAll(pattern)) matches.push({ key: `${line.track}:${line.startMs}`, start: match.index, end: match.index + match[0].length })
+    for (const match of line.text.matchAll(pattern)) matches.push({ key: transcriptLineKey(line), start: match.index, end: match.index + match[0].length })
   }
   return matches
 }

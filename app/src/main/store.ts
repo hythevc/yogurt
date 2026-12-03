@@ -544,8 +544,9 @@ export class Store {
       .filter(p => p.name.trim() || p.email?.trim())
   }
 
-  /** Each word can match a different field; dates and folder scope always filter the meeting itself. */
-  search(q: string, limit: number, folder?: string, options: SearchOptions = {}): SearchHit[] {
+  /** Each word can match a different field. The folder and time filters apply before ranking. */
+  search(q: string, limit: number, folder?: string, options: SearchOptions & { before?: number } = {}): SearchHit[] {
+    const { before } = options
     const parsedPeople = matchSearchPeople(q, this.searchPeople(), options.people, options)
     const people = uniqueSearchPeople([...(options.people ?? []), ...parsedPeople.matches.map(m => m.person)])
     const { words, date } = parseSearchQuery(parsedPeople.text, options)
@@ -553,7 +554,8 @@ export class Store {
     const inScope = (col: string) => notTrashed(col)
       + (folder == null ? '' : ` AND ${col} IN (SELECT meeting_id FROM folder_meetings WHERE folder_id = ?)`)
       + (date ? ` AND ${col} IN (SELECT id FROM meetings WHERE started_at >= ? AND started_at < ?)` : '')
-    const args = [...(folder == null ? [] : [folder]), ...(date ? [date.start, date.end] : [])]
+      + (before == null ? '' : ` AND ${col} IN (SELECT id FROM meetings WHERE started_at < ?)`)
+    const args = [...(folder == null ? [] : [folder]), ...(date ? [date.start, date.end] : []), ...(before == null ? [] : [before])]
     const rows = this.db.prepare(`SELECT id, title, attendees, started_at,
       (SELECT group_concat(f.name, char(10)) FROM folders f JOIN folder_meetings fm ON fm.folder_id = f.id WHERE fm.meeting_id = meetings.id) AS folders
       FROM meetings WHERE 1${inScope('id')} ORDER BY started_at DESC, id DESC`).all(...args) as Row[]

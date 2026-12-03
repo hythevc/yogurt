@@ -20,7 +20,7 @@ const check = (ok, what, detail = '') => { console.log(`${ok ? 'ok  ' : 'FAIL'} 
 const json = (s) => { try { return JSON.parse(s) } catch { return undefined } }
 const run = (exe, args, env = {}) => spawnSync(exe, args, { encoding: 'utf8', timeout: 60_000, windowsHide: true, env: { ...process.env, ...env } })
 
-for (const name of ['yogurt-audio', 'yogurt-system', 'yogurt-mcp']) check(existsSync(bin(name)), `${name} is installed`, bin(name))
+for (const name of ['yogurt-audio', 'yogurt-system', 'calltale-mcp']) check(existsSync(bin(name)), `${name} is installed`, bin(name))
 check(existsSync(join(a.resources, 'dict', 'words')), 'the word list is installed')
 if (!a['no-whisper']) {
   check(existsSync(bin('whisper-server')), 'whisper-server is installed', bin('whisper-server'))
@@ -57,11 +57,11 @@ check(sys.status === 0 && Array.isArray(json(sys.stdout)), 'yogurt-system runnin
 const apps = run(bin('yogurt-system'), ['mic-apps'])
 check(Array.isArray(json(apps.stdout)) || apps.status !== 0, 'yogurt-system mic-apps answers', apps.stdout.trim() || `exit ${apps.status}`)
 // nothing to talk to: the relay must say so and end, not hang. A copy away from the install folder, so it can't find
-// and start the installed Yogurt (it looks next to itself on Windows)
-const relay = join(mkdtempSync(join(tmpdir(), 'yogurt-mcp-')), win ? 'yogurt-mcp.exe' : 'yogurt-mcp')
-copyFileSync(bin('yogurt-mcp'), relay)
+// and start the installed CallTale (it looks next to itself on Windows)
+const relay = join(mkdtempSync(join(tmpdir(), 'calltale-mcp-')), win ? 'calltale-mcp.exe' : 'calltale-mcp')
+copyFileSync(bin('calltale-mcp'), relay)
 const mcp = spawnSync(relay, [], { input: '', encoding: 'utf8', timeout: 90_000, windowsHide: true, env: { ...process.env, YOGURT_USER_DATA: mkdtempSync(join(tmpdir(), 'yogurt-p-')) } })
-check(mcp.status === 1 && mcp.stderr.trim().length > 0, 'yogurt-mcp ends with words when Yogurt is not open', mcp.stderr.trim().split('\n')[0])
+check(mcp.status === 1 && mcp.stderr.trim().length > 0, 'calltale-mcp gives a message when CallTale is closed', mcp.stderr.trim().split('\n')[0])
 
 if (a.model && a.wav) {
   const here = dirname(fileURLToPath(import.meta.url))

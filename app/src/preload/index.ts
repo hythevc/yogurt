@@ -131,6 +131,17 @@ const api: YogurtApi = {
     copy: (id, what, side) => ipcRenderer.invoke('share:copy', id, what, side),
     save: (id, side) => ipcRenderer.invoke('share:save', id, side),
   },
+  research: {
+    status: () => ipcRenderer.invoke('research:status'),
+    open: () => ipcRenderer.invoke('research:open'),
+    close: (flow) => ipcRenderer.invoke('research:close', flow),
+    requestCode: (flow, email) => ipcRenderer.invoke('research:request-code', flow, email),
+    verifyCode: (flow, code) => ipcRenderer.invoke('research:verify-code', flow, code),
+    signOut: (flow) => ipcRenderer.invoke('research:sign-out', flow),
+    projects: (flow) => ipcRenderer.invoke('research:projects', flow),
+    preview: (flow, meeting, project, content) => ipcRenderer.invoke('research:preview', flow, meeting, project, content),
+    publish: (flow, preview) => ipcRenderer.invoke('research:publish', flow, preview),
+  },
   audio: {
     delete: (id) => ipcRenderer.invoke('audio:delete', id),
     onDeleted: (cb) => {
@@ -225,6 +236,7 @@ const api: YogurtApi = {
     status: () => ipcRenderer.invoke('backup:status'),
     export: () => ipcRenderer.invoke('backup:export'),
     import: () => ipcRenderer.invoke('backup:import'),
+    importCallTale: () => ipcRenderer.invoke('backup:import-calltale'),
     show: () => { ipcRenderer.send('backup:show') },
   },
   settings: {

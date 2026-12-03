@@ -1,6 +1,7 @@
 import { app, BrowserWindow, ipcMain, Notification } from 'electron'
 import type { AppUpdater } from 'electron-updater'
 import { t } from '../shared/i18n'
+import { UPDATE_FEED } from '../shared/product'
 import type { UpdateStatus } from '../shared/types'
 import { autoUpdateOn, loadSettings, updateSettings } from './settings'
 
@@ -77,6 +78,7 @@ export async function hookUpdates(d: { file: string; available: boolean; recordi
 
   // loaded here: it reads Electron's app as it loads, which tests don't have
   updater = (await import('electron-updater')).default.autoUpdater
+  updater.setFeedURL(UPDATE_FEED)
   updater.autoDownload = true
   updater.autoInstallOnAppQuit = autoUpdateOn(loadSettings(d.file))
   updater.logger = null

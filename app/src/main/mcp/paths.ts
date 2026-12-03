@@ -1,5 +1,6 @@
 import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, renameSync } from 'node:fs'
 import { dirname, posix } from 'node:path'
+import { MCP_HELPER } from '../../shared/product'
 
 /** Windows: the pipe's name is in this file in the profile folder, where the helper reads it */
 export const PIPE_FILE = 'mcp.pipe'
@@ -18,8 +19,8 @@ export function mcpAddress(platform: string, profile: string, id: string): strin
 }
 
 /**
- * What the helper starts when Yogurt is closed. Windows: the installed Yogurt.exe. Linux: the AppImage, wherever
- * it was started from this time. A Mac opens Yogurt by its bundle id, and a dev or test run would start a bare Electron.
+ * What the helper starts when CallTale is closed. Windows: the installed executable. Linux: the AppImage, wherever
+ * it was started from this time. A Mac opens CallTale by its bundle ID, and a dev or test run would start a bare Electron.
  */
 export function launchCommand(platform: string, packaged: boolean, execPath: string, env: Record<string, string | undefined>): string | undefined {
   if (!packaged) return undefined
@@ -33,7 +34,7 @@ export const startedHidden = (_platform: string, argv: string[]): boolean => arg
 
 /** Linux: the AppImage is mounted somewhere new each launch, so AI apps are given a copy in the profile folder */
 export function helperCopyPath(platform: string, profile: string): string | undefined {
-  return platform === 'linux' ? posix.join(profile, 'bin', 'yogurt-mcp') : undefined
+  return platform === 'linux' ? posix.join(profile, 'bin', MCP_HELPER) : undefined
 }
 
 /**

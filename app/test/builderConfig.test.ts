@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
+import { APP_ID, DESKTOP_NAME, PRODUCT_HOME, PRODUCT_NAME, UPDATE_FEED } from '../src/shared/product'
 
 // Windows checks the file out with CRLF line endings
 const config = readFileSync(join(__dirname, '../electron-builder.yml'), 'utf8').replaceAll('\r\n', '\n')
@@ -11,9 +12,16 @@ it('uninstalling on Windows never deletes the profile: it holds every meeting', 
 })
 
 it('Windows and Linux builds have fixed file names, like the Mac one', () => {
-  expect(config).toContain('artifactName: Yogurt-mac-${arch}.${ext}')
-  expect(config).toContain('artifactName: Yogurt-windows-${arch}.${ext}')
-  expect(config).toContain('artifactName: Yogurt-linux-${arch}.${ext}')
+  for (const os of ['mac', 'windows', 'linux']) expect(config).toContain('artifactName: ${productName}-' + os + '-${arch}.${ext}')
+  expect(PRODUCT_NAME).toBe('CallTale')
+})
+
+it('keeps the packaged desktop identity and GitHub feed in sync with the runtime', () => {
+  expect(config).toContain(`appId: ${APP_ID}\n`)
+  expect(config).toContain(`executableName: ${DESKTOP_NAME.replace(/\.desktop$/, '')}\n`)
+  expect(config).toContain(`publish:\n  provider: ${UPDATE_FEED.provider}\n  owner: ${UPDATE_FEED.owner}\n  repo: ${UPDATE_FEED.repo}\n  releaseType: ${UPDATE_FEED.releaseType}\n`)
+  expect(PRODUCT_HOME).toBe(`https://github.com/${UPDATE_FEED.owner}/${UPDATE_FEED.repo}`)
+  expect(readFileSync(join(__dirname, '../native/yogurt-mcp/main.swift'), 'utf8')).toContain(`"-b", "${APP_ID}"`)
 })
 
 it("only Windows and Linux carry the colour tray icons (the Mac's package keeps its own files)", () => {

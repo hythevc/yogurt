@@ -1,11 +1,12 @@
 import { usePopoverPresence } from '../motion'
 import { Copy } from './Icons'
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react'
-import { Check, CircleAlert, FileDown, ChevronDown } from 'lucide-react'
+import { Check, CircleAlert, FileDown, ChevronDown, Upload } from 'lucide-react'
 import { t } from '../../../shared/i18n'
 import { command, onMac } from '../keys'
 import { shareTarget } from '../../../shared/exportNotes'
 import type { NoteStatus } from '../../../shared/types'
+import { ResearchPublishDialog, researchPublishLabel } from './ResearchPublishDialog'
 
 type Feedback = { text: string; kind: 'copied' | 'saved' | 'notice' | 'error' }
 
@@ -14,6 +15,8 @@ export function ShareMenu({ id, shown, status, hasEnhanced, beforeUse }: { id: s
   const [open, setOpen] = useState<false | 'pointer' | 'keyboard'>(false)
   const presence = usePopoverPresence(open)
   const [said, setSaid] = useState<Feedback>()
+  const [researchEnabled, setResearchEnabled] = useState(false)
+  const [researchMeeting, setResearchMeeting] = useState<string>()
   const root = useRef<HTMLDivElement>(null)
   const button = useRef<HTMLButtonElement>(null)
   const items = useRef<Array<HTMLButtonElement | null>>([])
@@ -26,7 +29,13 @@ export function ShareMenu({ id, shown, status, hasEnhanced, beforeUse }: { id: s
     timer.current = setTimeout(() => setSaid(undefined), 2000)
   }, [])
   // a message belongs to the note it was said in
-  useEffect(() => { setSaid(undefined); setOpen(false); return () => clearTimeout(timer.current) }, [id])
+  useEffect(() => { setSaid(undefined); setOpen(false); setResearchMeeting(undefined); return () => clearTimeout(timer.current) }, [id])
+  useEffect(() => {
+    let active = true
+    void window.yogurt.research?.status().then((enabled) => { if (active) setResearchEnabled(enabled) }).catch(() => {})
+    return () => { active = false }
+  }, [])
+  const researchOpen = researchEnabled && researchMeeting === id
 
   const { side, writing, fellBack } = target
   const copy = useCallback(async (what: 'notes' | 'transcript', selected = shown) => {
@@ -47,12 +56,13 @@ export function ShareMenu({ id, shown, status, hasEnhanced, beforeUse }: { id: s
   const run = (fn: () => void) => { setOpen(false); button.current?.focus(); fn() }
 
   useEffect(() => {
+    if (researchOpen) return
     const key = (e: globalThis.KeyboardEvent) => {
       if (!e.repeat && command(e) && e.shiftKey && !e.altKey && !(onMac() && e.ctrlKey) && e.key.toLowerCase() === 'c') { e.preventDefault(); void copy('notes') }
     }
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
-  }, [copy])
+  }, [copy, researchOpen])
 
   useEffect(() => {
     if (!open) return
@@ -109,8 +119,14 @@ export function ShareMenu({ id, shown, status, hasEnhanced, beforeUse }: { id: s
           <button ref={(el) => { items.current[3] = el }} role="menuitem" data-testid="share-export" onClick={() => run(() => void save())} className={row}>
             <FileDown size={15} strokeWidth={1.75} aria-hidden="true" className="text-muted" />{t('Export Markdown…')}
           </button>
+          {researchEnabled && <button ref={(el) => { items.current[4] = el }} role="menuitem" data-testid="share-publish"
+            onClick={() => run(() => setResearchMeeting(id))} className={row}>
+            <Upload size={15} strokeWidth={1.75} aria-hidden="true" className="text-muted" />{researchPublishLabel()}
+          </button>}
         </div>
       )}
+      {researchOpen && <ResearchPublishDialog key={id} meetingId={id} noteStatus={status} hasSummary={hasEnhanced} beforeUse={beforeUse}
+        onClose={() => setResearchMeeting(undefined)} />}
     </div>
   )
 }

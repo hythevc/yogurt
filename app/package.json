@@ -53,8 +53,9 @@
     "yauzl": "3.4.0",
     "yazl": "3.3.1"
   },
-  "productName": "Yogurt",
-  "desktopName": "yogurt.desktop",
+  "productName": "CallTale",
+  "desktopName": "calltale.desktop",
+  "homepage": "https://github.com/hythevc/yogurt",
   "description": "Free, private, open-source AI meeting notes for Mac, Windows and Linux.",
   "author": "Frigade",
   "license": "MIT"

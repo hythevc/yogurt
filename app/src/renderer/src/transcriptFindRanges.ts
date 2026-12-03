@@ -1,9 +1,10 @@
 import { transcriptMatches, type TranscriptMatch } from '../../shared/transcriptFind'
+import { transcriptLineKey, type TranscriptLineIdentity } from '../../shared/transcript'
 
 type TextSpan = { node: Text; start: number; end: number }
 
 /** Search and range offsets share the same rendered text, including nested word spans. */
-export function transcriptFindRanges(list: HTMLElement, lines: ReadonlyArray<{ track: string; startMs: number; text: string }>, query: string) {
+export function transcriptFindRanges(list: HTMLElement, lines: ReadonlyArray<TranscriptLineIdentity & { text: string }>, query: string) {
   const rows = new Map<string, { root: Element; text: string; spans: TextSpan[] }>()
   for (const row of list.querySelectorAll<HTMLElement>('[data-key]')) {
     const root = row.querySelector('[data-testid="transcript-text"]')
@@ -19,7 +20,7 @@ export function transcriptFindRanges(list: HTMLElement, lines: ReadonlyArray<{ t
     }
     rows.set(row.dataset.key!, { root, text: chunks.join(''), spans })
   }
-  const rendered = lines.map(line => ({ ...line, text: rows.get(`${line.track}:${line.startMs}`)?.text ?? '' }))
+  const rendered = lines.map(line => ({ ...line, text: rows.get(transcriptLineKey(line))?.text ?? '' }))
   const matches: TranscriptMatch[] = [], ranges: Range[] = []
   for (const hit of transcriptMatches(rendered, query)) {
     const row = rows.get(hit.key)!

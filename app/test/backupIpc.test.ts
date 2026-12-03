@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { dialog } from 'electron'
 import { exportBackup, importBackup } from '../src/main/backup'
 import { hookBackup } from '../src/main/backupIpc'
+import { importCallTale } from '../src/main/calltaleImport'
 
 const handlers = new Map<string, () => Promise<unknown>>()
 vi.mock('electron', () => ({
@@ -17,12 +18,63 @@ vi.mock('../src/main/backup', () => ({
   exportBackup: vi.fn(async () => ({ meetings: 2 })),
   importBackup: vi.fn(async () => ({ ok: true, added: 2, skipped: 0 })),
 }))
+const callTaleReport = { ok: true, added: 1, skipped: 2, invalid: 3, unsupported: 4, audio: 5 } as const
+vi.mock('../src/main/calltaleImport', () => ({
+  importCallTale: vi.fn(async () => callTaleReport),
+}))
 const changed = vi.fn()
 const beforeExport = vi.fn<() => string | undefined>(() => undefined)
 let recording = false
 beforeEach(() => {
   vi.resetAllMocks(); handlers.clear(); recording = false
   hookBackup({ db: {} as never, meetingsDir: '/meetings', window: () => undefined, recording: () => recording, changed, beforeExport })
+})
+
+describe('CallTale import IPC', () => {
+  it('lets the native picker select several files and refreshes the meeting list after commit', async () => {
+    const filePaths = ['/docs/first.md', '/docs/second.md', '/docs/audio.m4a']
+    vi.mocked(dialog.showOpenDialog).mockResolvedValueOnce({ canceled: false, filePaths })
+    expect(await call('backup:import-calltale')).toEqual(callTaleReport)
+    expect(dialog.showOpenDialog).toHaveBeenCalledWith(expect.objectContaining({ properties: ['openFile', 'multiSelections'] }))
+    expect(importCallTale).toHaveBeenCalledWith(expect.objectContaining({ paths: filePaths }))
+    expect(changed).toHaveBeenCalledOnce()
+  })
+
+  it('does not open the picker during recording or import when recording starts in the picker', async () => {
+    recording = true
+    expect(await call('backup:import-calltale')).toEqual({ ok: false, error: 'recording' })
+    expect(dialog.showOpenDialog).not.toHaveBeenCalled()
+    recording = false
+    vi.mocked(dialog.showOpenDialog).mockImplementationOnce(async () => {
+      recording = true
+      return { canceled: false, filePaths: ['/docs/meeting.md'] }
+    })
+    expect(await call('backup:import-calltale')).toEqual({ ok: false, error: 'recording' })
+    expect(importCallTale).not.toHaveBeenCalled()
+  })
+
+  it('shares an import gate with ZIP and releases it after cancellation', async () => {
+    let close!: () => void
+    vi.mocked(dialog.showOpenDialog).mockReturnValueOnce(new Promise((resolve) => {
+      close = () => resolve({ canceled: true, filePaths: [] })
+    }))
+    const first = call('backup:import')
+    expect(await call('backup:import-calltale')).toEqual({ ok: false, error: 'busy' })
+    expect(dialog.showOpenDialog).toHaveBeenCalledOnce()
+    close()
+    expect(await first).toEqual({ ok: false, error: 'cancelled' })
+    vi.mocked(dialog.showOpenDialog).mockResolvedValueOnce({ canceled: false, filePaths: ['/docs/meeting.md'] })
+    expect(await call('backup:import-calltale')).toEqual(callTaleReport)
+  })
+
+  it('frees the gate after failure and only notifies the window about new meetings', async () => {
+    vi.mocked(dialog.showOpenDialog).mockResolvedValue({ canceled: false, filePaths: ['/docs/meeting.md'] })
+    vi.mocked(importCallTale).mockRejectedValueOnce(new Error('database closed'))
+    expect(await call('backup:import-calltale')).toEqual({ ok: false, error: 'failed' })
+    vi.mocked(importCallTale).mockResolvedValueOnce({ ...callTaleReport, added: 0 })
+    expect(await call('backup:import-calltale')).toEqual({ ...callTaleReport, added: 0 })
+    expect(changed).not.toHaveBeenCalled()
+  })
 })
 const call = (channel: string) => handlers.get(channel)!()
 

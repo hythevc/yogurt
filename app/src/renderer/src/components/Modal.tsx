@@ -6,9 +6,9 @@ import { motion, useReducedMotion } from '../motion'
 export const ModalClose = Dialog.Close
 
 /** Shared accessible dialog with restrained motion and safe initial focus. */
-export function Modal({ title, description, children, onCancel, busy = false, role = 'dialog', testId, container }: {
+export function Modal({ title, description, children, onCancel, onCloseStart, busy = false, role = 'dialog', testId, container }: {
   title: string; description?: string; children: ReactNode
-  onCancel: () => void; busy?: boolean; role?: 'dialog' | 'alertdialog'; testId?: string
+  onCancel: () => void; onCloseStart?: () => void; busy?: boolean; role?: 'dialog' | 'alertdialog'; testId?: string
   container?: HTMLElement | null
 }) {
   const [open, setOpen] = useState(true)
@@ -25,6 +25,7 @@ export function Modal({ title, description, children, onCancel, busy = false, ro
   }, [open, reduce])
   return <Dialog.Root open={open} onOpenChange={(next, event) => {
     if (!next && busy) { event.cancel(); return }
+    if (!next && open) onCloseStart?.()
     setOpen(next)
   }}>
     <Dialog.Portal keepMounted container={container}>

@@ -87,6 +87,29 @@ test('@everywhere a backup restores into a fresh Yogurt on this computer, record
   } finally { await b.app.close() }
 })
 
+test('@everywhere CallTale notes import through Settings with searchable transcript lines at the same timestamp', async () => {
+  const file = join(import.meta.dirname, '../test/fixtures/calltale-meeting.md')
+  const { app, page } = await launch({ YOGURT_CALLTALE_IMPORT_PATH: file })
+  try {
+    await page.getByTestId('settings-open').click()
+    await page.getByTestId('calltale-import').click()
+    await expect(page.getByTestId('backup-said')).toHaveText('Added 1 meeting.')
+    await page.getByTestId('calltale-import').click()
+    await expect(page.getByTestId('backup-said')).toHaveText('1 was already here.')
+    await page.getByTestId('nav-home').click()
+    await page.getByTestId('past-note').filter({ hasText: 'Renewal' }).click()
+    await page.getByRole('tab', { name: 'Summary', exact: true }).click()
+    await expect(page.getByTestId('note-enhanced')).toContainText('The procurement team approved the renewal.')
+    await page.getByRole('tab', { name: 'Transcript', exact: true }).click()
+    await expect(page.getByTestId('transcript-line')).toHaveCount(4)
+    await expect(page.getByTestId('transcript-line').filter({ hasText: 'one starts in April' })).toHaveAttribute('data-start', '5000')
+    await expect(page.getByTestId('transcript-line').filter({ hasText: 'two needs review' })).toHaveAttribute('data-start', '5000')
+    await page.keyboard.press('ControlOrMeta+f')
+    await page.getByTestId('transcript-search').fill('renewal option')
+    await expect(page.getByTestId('transcript-find-count')).toHaveText('1 of 3')
+  } finally { await app.close() }
+})
+
 test('import waits while a meeting records, and an unreadable file reports a retryable failure', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'yogurt-backup-'))
   const { app, page } = await launch({ YOGURT_BACKUP_PATH: join(dir, 'missing.zip') })

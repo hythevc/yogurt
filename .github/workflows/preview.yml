@@ -36,14 +36,14 @@ jobs:
           - os: windows-latest
             platform: --win
             unpacked: win-unpacked
-            files: app/dist/Yogurt-windows-*.exe
+            files: app/dist/CallTale-windows-*.exe
           - os: ubuntu-22.04
             platform: --linux
             unpacked: linux-unpacked
-            files: app/dist/Yogurt-linux-*.AppImage
+            files: app/dist/CallTale-linux-*.AppImage
     runs-on: ${{ matrix.os }}
     timeout-minutes: 120
-    # Azure trusts sign-in tokens from this repository's signing environment only (managed identity yogurt-github-signing)
+    # Azure trusts sign-in tokens from this repository's signing environment.
     environment: ${{ inputs.release && 'signing' || '' }}
     defaults:
       run:
@@ -106,6 +106,9 @@ jobs:
         run: pnpm -r typecheck
       # unit tests run in ci.yml; a slower runner here only trips their timing checks
       - name: Build (helpers, whisper-server, app)
+        env:
+          MAIN_VITE_CALLTALE_SUPABASE_URL: ${{ github.repository == 'hythevc/yogurt' && inputs.release && vars.CALLTALE_SUPABASE_URL || '' }}
+          MAIN_VITE_CALLTALE_SUPABASE_PUBLISHABLE_KEY: ${{ github.repository == 'hythevc/yogurt' && inputs.release && vars.CALLTALE_SUPABASE_PUBLISHABLE_KEY || '' }}
         run: pnpm -C app build
       # a release signs in to Azure with GitHub's token for this run, so no password or key is stored anywhere
       - name: Sign in to Azure (Windows release)
@@ -120,20 +123,21 @@ jobs:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
           # a preview (by hand) was never released: it is marked so it never looks for updates (src/main/updates.ts)
           PREVIEW: ${{ inputs.release != true }}
-          # Windows releases are signed by Microsoft's Artifact Signing (account yogurt-signing, East US), using the Azure
-          # sign-in above; without the repository's Azure variables the installer stays unsigned
+          # Windows releases use the repository's Artifact Signing account when Azure is configured.
           SIGN: ${{ inputs.release && vars.AZURE_CLIENT_ID != '' }}
           # the name on the certificate, exactly as Microsoft validated it
-          PUBLISHER: ${{ vars.WINDOWS_PUBLISHER_NAME || 'Frigade Inc.' }}
-          PROFILE: ${{ vars.WINDOWS_CERT_PROFILE || 'yogurt' }}
+          PUBLISHER: ${{ vars.WINDOWS_PUBLISHER_NAME }}
+          PROFILE: ${{ vars.WINDOWS_CERT_PROFILE }}
+          SIGNING_ACCOUNT: ${{ vars.WINDOWS_SIGNING_ACCOUNT }}
+          SIGNING_ENDPOINT: ${{ vars.WINDOWS_SIGNING_ENDPOINT }}
         run: |
           cd app
           set -- ${{ matrix.platform }} --publish never
           [ "$PREVIEW" = true ] && set -- "$@" -c.extraMetadata.yogurtPreview=true
           if [ "$RUNNER_OS" = Windows ] && [ "$SIGN" = true ]; then
             echo "::notice::Signing the Windows installer as $PUBLISHER"
-            set -- "$@" "-c.win.azureSignOptions.publisherName=$PUBLISHER" -c.win.azureSignOptions.endpoint=https://eus.codesigning.azure.net/ \
-              -c.win.azureSignOptions.codeSigningAccountName=yogurt-signing "-c.win.azureSignOptions.certificateProfileName=$PROFILE"
+            set -- "$@" "-c.win.azureSignOptions.publisherName=$PUBLISHER" "-c.win.azureSignOptions.endpoint=$SIGNING_ENDPOINT" \
+              "-c.win.azureSignOptions.codeSigningAccountName=$SIGNING_ACCOUNT" "-c.win.azureSignOptions.certificateProfileName=$PROFILE"
             echo "SIGNED=true" >> "$GITHUB_ENV"
           fi
           pnpm exec electron-builder "$@"
@@ -142,7 +146,7 @@ jobs:
         if: runner.os == 'Windows' && env.SIGNED == 'true'
         shell: pwsh
         run: |
-          foreach ($f in @('app/dist/Yogurt-windows-x64.exe', 'app/dist/win-unpacked/Yogurt.exe')) {
+          foreach ($f in @('app/dist/CallTale-windows-x64.exe', 'app/dist/win-unpacked/CallTale.exe')) {
             $s = Get-AuthenticodeSignature $f
             Write-Host "$f : $($s.Status) $($s.SignerCertificate.Subject)"
             if ($s.Status -ne 'Valid') { throw "$f is not signed: $($s.Status)" }
@@ -174,13 +178,13 @@ jobs:
       - name: Install it
         run: |
           if [ "$RUNNER_OS" = Windows ]; then
-            # one-click, per user: %LOCALAPPDATA%\Programs\Yogurt, as on a person's PC
-            ./app/dist/Yogurt-windows-x64.exe //S
-            dir="$LOCALAPPDATA/Programs/Yogurt/resources"
+            # one-click, per user: %LOCALAPPDATA%\Programs\calltale, as on a person's PC
+            ./app/dist/CallTale-windows-x64.exe //S
+            dir="$LOCALAPPDATA/Programs/calltale/resources"
             for i in $(seq 1 60); do [ -f "$dir/bin/yogurt-audio.exe" ] && break; sleep 2; done
           else
             mkdir -p "$RUNNER_TEMP/appimage" && cd "$RUNNER_TEMP/appimage"
-            "$GITHUB_WORKSPACE"/app/dist/Yogurt-linux-x86_64.AppImage --appimage-extract >/dev/null
+            "$GITHUB_WORKSPACE"/app/dist/CallTale-linux-x86_64.AppImage --appimage-extract >/dev/null
             dir="$RUNNER_TEMP/appimage/squashfs-root/resources"
           fi
           ls -la "$dir/bin"

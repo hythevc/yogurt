@@ -3,13 +3,14 @@ import { createPortal } from 'react-dom'
 import { ChevronDown, ChevronUp, Search, X } from 'lucide-react'
 import { t } from '../../../shared/i18n'
 import { stepTranscriptMatch, transcriptMatchIndex, transcriptFindScrollTop, type TranscriptMatch } from '../../../shared/transcriptFind'
+import type { TranscriptLineIdentity } from '../../../shared/transcript'
 import { useLanguage } from '../i18n'
 import { command, keys, onMac } from '../keys'
 import { scrollBehavior } from '../motion'
 import { transcriptFindRanges } from '../transcriptFindRanges'
 
 type Props = {
-  lines: ReadonlyArray<{ track: string; startMs: number; text: string }>
+  lines: ReadonlyArray<TranscriptLineIdentity & { text: string }>
   list: RefObject<HTMLOListElement | null>
   active: boolean
   playbackInset: number

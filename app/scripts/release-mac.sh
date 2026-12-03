@@ -1,38 +1,42 @@
 #!/bin/sh
-# Signed (+ notarized) Mac installer to share: app/dist/Yogurt-mac-arm64.dmg
+# Signed (+ notarized) Mac installer to share: app/dist/CallTale-mac-arm64.dmg
 # Needs the Developer ID certificate in the keychain and, to notarize, a notarytool profile:
-#   xcrun notarytool store-credentials yogurt-notary --apple-id <Apple ID> --team-id 2JNSQVN3N8
+#   xcrun notarytool store-credentials calltale-notary --apple-id <Apple ID> --team-id <Team ID>
+# Set YOGURT_SIGN_ID and YOGURT_SIGN_TEAM_ID to the CallTale signing identity and team ID.
 # YOGURT_NOTARIZE=0 signs and checks without sending anything to Apple (a build to try on this Mac).
 # YOGURT_FUSES=0 leaves Electron's fuses as they come (the inspector on), for the local debugging only: never share it.
 # Builds into dist/ only: with another output folder electron-builder packs the whole project.
 # To build while a copy from dist/ is running, run this in a separate checkout (git worktree).
 set -e
-ID="${YOGURT_SIGN_ID:-Christian Mathiesen (2JNSQVN3N8)}"
+ID="${YOGURT_SIGN_ID:?Set YOGURT_SIGN_ID to the CallTale signing identity}"
 LOCAL=0
-if [ "$ID" = 'Yogurt Local' ]; then
-  [ "${YOGURT_NOTARIZE:-1}" = 0 ] || { echo 'Yogurt Local requires YOGURT_NOTARIZE=0' >&2; exit 1; }
-  LOCAL=1
-fi
+case "$ID" in
+  'CallTale Local'|'Yogurt Local')
+    [ "${YOGURT_NOTARIZE:-1}" = 0 ] || { echo 'Local signing requires YOGURT_NOTARIZE=0' >&2; exit 1; }
+    LOCAL=1
+    ;;
+  *) : "${YOGURT_SIGN_TEAM_ID:?Set YOGURT_SIGN_TEAM_ID to the CallTale Apple Developer team ID}" ;;
+esac
 cd "$(dirname "$0")/.."
-PROFILE="${YOGURT_NOTARY_PROFILE:-yogurt-notary}"
-APP=dist/mac-arm64/Yogurt.app
+PROFILE="${YOGURT_NOTARY_PROFILE:-calltale-notary}"
+APP=dist/mac-arm64/CallTale.app
 set --
 if [ "$LOCAL" = 1 ]; then
   # Pin the exact certificate; never silently fall back to ad-hoc or a different signer.
-  CERT=$(security find-identity -v -p codesigning | awk '/"Yogurt Local"$/ { print $2 }')
-  [ "${#CERT}" = 40 ] || { echo 'Create exactly one valid Yogurt Local code-signing identity.' >&2; exit 1; }
-  LOCAL_DIR=$(mktemp -d "${TMPDIR:-/tmp}/yogurt-local-sign.XXXXXX")
+  CERT=$(security find-identity -v -p codesigning | awk -v identity="$ID" '$0 ~ " \"" identity "\"$" { print $2 }')
+  [ "${#CERT}" = 40 ] || { echo "Create exactly one valid $ID code-signing identity." >&2; exit 1; }
+  LOCAL_DIR=$(mktemp -d "${TMPDIR:-/tmp}/calltale-local-sign.XXXXXX")
   trap 'rm -rf "$LOCAL_DIR"' EXIT
   for ent in mac mac.inherit; do
     cp "build/entitlements.$ent.plist" "$LOCAL_DIR/$ent.plist"
     # Without an Apple Team ID, library validation rejects Electron's native libraries.
     /usr/libexec/PlistBuddy -c 'Add :com.apple.security.cs.disable-library-validation bool true' "$LOCAL_DIR/$ent.plist"
   done
-  node - "$LOCAL_DIR" <<'JS' > "$LOCAL_DIR/config.json"
+  node - "$LOCAL_DIR" "$ID" <<'JS' > "$LOCAL_DIR/config.json"
 const path = require('node:path')
 const dir = process.argv[2]
 console.log(JSON.stringify({ extends: path.resolve('electron-builder.yml'), publish: null, forceCodeSigning: true,
-  mac: { identity: 'Yogurt Local', notarize: false, entitlements: path.join(dir, 'mac.plist'),
+  mac: { identity: process.argv[3], notarize: false, entitlements: path.join(dir, 'mac.plist'),
     entitlementsInherit: path.join(dir, 'mac.inherit.plist') } }))
 JS
   set -- --config "$LOCAL_DIR/config.json"
@@ -56,7 +60,7 @@ verify_identity() {
     echo "$dr" | grep -q 'designated =>' || { echo "$1 has no designated requirement" >&2; exit 1; }
     echo "$dr" | grep -q 'cdhash' && { echo "$1 has an unstable ad-hoc requirement" >&2; exit 1; }
   else
-    codesign -dv "$1" 2>&1 | grep -q 'TeamIdentifier=2JNSQVN3N8' || { echo "$1 isn't signed with the Developer ID" >&2; exit 1; }
+    codesign -dv "$1" 2>&1 | grep -Fxq "TeamIdentifier=$YOGURT_SIGN_TEAM_ID" || { echo "$1 isn't signed with the Developer ID" >&2; exit 1; }
   fi
   return 0
 }
@@ -70,13 +74,12 @@ codesign -d --entitlements - "$APP/Contents/Resources/bin/yogurt-audio" 2>/dev/n
 if [ "${YOGURT_FUSES:-1}" != 0 ]; then
   pnpm exec electron-fuses read --app "$APP" | grep -q "RunAsNode is Disabled" || { echo "Electron's fuses aren't set" >&2; exit 1; }
 fi
-DMG=dist/Yogurt-mac-arm64.dmg
+DMG=dist/CallTale-mac-arm64.dmg
 # electron-builder signed the disk image too (dmg.sign); signing it again here would change it after latest-mac.yml
 verify_identity "$DMG"
 if [ "$LOCAL" = 1 ]; then
   [ ! -e "$APP/Contents/Resources/app-update.yml" ] || { echo 'Local builds must not have a release feed' >&2; exit 1; }
-  [ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Contents/Info.plist")" = so.yogurt.app ] || exit 1
-
+  [ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Contents/Info.plist")" = com.hythevc.calltale ] || exit 1
 fi
 if [ "${YOGURT_NOTARIZE:-1}" = 0 ]; then
   echo "Signed, not notarized: $(pwd)/$DMG"

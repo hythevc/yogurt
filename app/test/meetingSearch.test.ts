@@ -96,6 +96,56 @@ describe('meeting search', () => {
     expect(ids('launch planning')).toEqual([phrase.id, separated.id, notePhrase.id, noteSeparated.id])
   })
 
+  it('combines the cutoff with folder and date scope across title, notes and transcript', () => {
+    const folder = store.createFolder('Project')
+    const title = make('Launch planning')
+    const notesPhrase = make('Written notes')
+    const notesWords = make('More notes')
+    const spoken = make('Conversation')
+    const atCutoff = make('Launch planning')
+    const otherDay = make('Launch planning', 9)
+    const trashed = make('Launch planning')
+    const hidden = make('Hidden words')
+    make('Launch planning') // outside the folder
+    const before = at(10, 12)
+    store.updateMeeting(atCutoff.id, { startedAt: before })
+    store.updateMeeting(notesWords.id, { startedAt: at(10, 11) })
+    store.setNotes(notesPhrase.id, { mine: 'Launch planning' })
+    store.setNotes(notesWords.id, { mine: 'Planning for launch' })
+    transcript(spoken.id, 'Launch planning')
+    transcript(hidden.id, 'Launch planning', true)
+    for (const meeting of [title, notesPhrase, notesWords, spoken, atCutoff, otherDay, trashed, hidden]) {
+      store.addToFolder(folder.id, meeting.id)
+    }
+    store.trashMeeting(trashed.id)
+
+    const hits = store.search('launch planning nov 10', 30, folder.id, { now, locale: 'en-US', before })
+    expect(hits.map(h => h.meetingId)).toEqual([title.id, notesPhrase.id, notesWords.id, spoken.id])
+  })
+
+  it('includes CJK notes and transcript matches within the cutoff', () => {
+    const notes = make('Written notes')
+    const spoken = make('Conversation')
+    const atCutoff = make('Written notes', 11)
+    store.setNotes(notes.id, { mine: '来年の予算を確認' })
+    store.setNotes(atCutoff.id, { mine: '来年の予算を確認' })
+    transcript(spoken.id, '来年の予算を確認')
+
+    const hits = store.search('予算', 30, undefined, { before: at(11) })
+    expect(hits.map(h => h.meetingId)).toEqual([notes.id, spoken.id])
+  })
+
+  it('finds an eligible meeting ranked beyond the first 100 unfiltered matches', () => {
+    const earlier = make('Launch planning', 9)
+    for (let i = 0; i < 101; i++) make('Launch planning', 11)
+    const unfiltered = store.search('launch', 100).map(h => h.meetingId)
+    expect(unfiltered).toHaveLength(100)
+    expect(unfiltered).not.toContain(earlier.id)
+
+    const hits = store.search('launch', 100, undefined, { before: at(11) })
+    expect(hits.map(h => h.meetingId)).toEqual([earlier.id])
+  })
+
   it('respects folder scope, Trash and hidden transcript lines for every term', () => {
     const inside = make('Standup'), outside = make('Standup'), trashed = make('Standup')
     const folder = store.createFolder('Project')

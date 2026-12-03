@@ -11,7 +11,10 @@ vi.mock('electron', () => ({
   ipcMain: { handle: (name: string, fn: (...a: unknown[]) => unknown) => handlers.set(name, fn) },
   Notification: { isSupported: () => false },
 }))
-const updater = Object.assign(new EventEmitter(), { autoDownload: false, autoInstallOnAppQuit: false, logger: undefined, checkForUpdates: vi.fn(async () => {}) })
+const updater = Object.assign(new EventEmitter(), {
+  autoDownload: false, autoInstallOnAppQuit: false, logger: undefined,
+  checkForUpdates: vi.fn(async () => {}), setFeedURL: vi.fn(),
+})
 vi.mock('electron-updater', () => ({ default: { autoUpdater: updater } }))
 
 it('updates are on by default, and turning them off also keeps a downloaded version from installing on quit', async () => {
@@ -19,6 +22,7 @@ it('updates are on by default, and turning them off also keeps a downloaded vers
   const { hookUpdates } = await import('../src/main/updates')
   const file = join(mkdtempSync(join(tmpdir(), 'yogurt-updates-')), 'settings.json')
   await hookUpdates({ file, available: true, recording: () => false })
+  expect(updater.setFeedURL).toHaveBeenLastCalledWith({ provider: 'github', owner: 'hythevc', repo: 'yogurt', releaseType: 'release' })
   expect((handlers.get('updates:status')!() as { on: boolean }).on).toBe(true)
   expect(updater.autoInstallOnAppQuit).toBe(true)
   handlers.get('updates:set')!({}, false)

@@ -1,6 +1,6 @@
 #!/bin/sh
 # Builds the Mac helpers (Apple Silicon) into resources/bin: yogurt-mac (calendar, mic apps, names from calls),
-# yogurt-audio (recording), yogurt-mcp (AI apps reading meetings) and whisper-server (speech to text, built from a pinned whisper.cpp).
+# yogurt-audio (recording), calltale-mcp (AI apps reading meetings) and whisper-server (speech to text, built from a pinned whisper.cpp).
 # Skipped off a Mac, or when a helper is newer than its source.
 set -e
 [ "$(uname)" = "Darwin" ] || exit 0
@@ -10,12 +10,14 @@ for name in yogurt-mac yogurt-audio yogurt-mcp; do
   src=native/$name/main.swift
   plist=native/$name/Info.plist
   out=resources/bin/$name
+  [ "$name" != yogurt-mcp ] || out=resources/bin/calltale-mcp
   if [ -f "$out" ] && [ "$out" -nt "$src" ] && [ "$out" -nt "$plist" ]; then continue; fi
-  # the plist is embedded so the system's Calendar, Microphone and audio recording prompts have Yogurt's words.
+  # The embedded plist gives Calendar, Microphone and audio recording prompts the CallTale name.
   # 14.4: Core Audio process taps arrived in 14.2, their permission prompt in 14.4
   xcrun swiftc -O -target arm64-apple-macos14.4 "$src" -o "$out" -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __info_plist -Xlinker "$plist"
   echo "built $out"
 done
+rm -f resources/bin/yogurt-mcp
 
 # whisper-server: whisper.cpp at a pinned commit, Metal on, the Metal shaders embedded so it is one file.
 # The clone and build live in native/.whisper-build (gitignored); only the finished program is copied out.

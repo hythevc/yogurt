@@ -8,7 +8,7 @@ import { AudioLines, ArrowDown } from 'lucide-react'
 import type { Segment, TranscriptPartial } from '../../../shared/types'
 import { t } from '../../../shared/i18n'
 import { useLanguage } from '../i18n'
-import { bubbles, clock, echoRuns, lineAt, recentRuns, stableKeys, turns, withLive, type LiveSaid } from '../../../shared/transcript'
+import { bubbles, clock, echoRuns, lineAt, recentRuns, stableKeys, transcriptLineKey as key, transcriptTimeKey, turns, withLive, type LiveSaid } from '../../../shared/transcript'
 import { TranscriptFind } from './TranscriptFind'
 import { Player, type PlayerHandle } from './Player'
 import { attachPlayerVisibility } from '../playerVisibility'
@@ -18,7 +18,6 @@ import { followTarget, inView } from '../../../shared/follow'
 import { afterFinal, joinWords } from '../../../shared/liveWords'
 
 type Line = Omit<Segment, 'id'> & { id?: number }
-const key = (l: { track: string; startMs: number }) => `${l.track}:${l.startMs}`
 /** this close to the bottom still counts as reading the latest lines */
 const STICK_PX = 24
 /** after their own scroll, playing waits this long before it moves the list, so it never takes over mid-gesture */
@@ -35,22 +34,28 @@ function useLines(id: string) {
   useEffect(() => {
     let active = true
     setLoaded(false); setLines([]); live.current = new Set()
-    const add = (more: Line[], arriving: boolean) => setLines((cur) => {
-      const seen = new Set(cur.map(key))
-      const fresh = more.filter((l) => l.meetingId === id && !seen.has(key(l)))
-      if (arriving) for (const l of fresh) live.current.add(key(l))
-      return fresh.length ? [...cur, ...fresh].sort((a, b) => a.startMs - b.startMs) : cur
+    const off = window.yogurt.transcript.onSegment((line) => setLines((cur) => {
+      const time = transcriptTimeKey(line)
+      if (line.meetingId !== id || cur.some(l => transcriptTimeKey(l) === time)) return cur
+      live.current.add(time)
+      return [...cur, line].sort((a, b) => a.startMs - b.startMs)
+    }))
+    const mergeSaved = (saved: Segment[]) => setLines((cur) => {
+      const unsavedKeys = new Set(cur.filter(l => l.id == null).map(transcriptTimeKey))
+      const rows = new Map(cur.map(l => [key(l), l]))
+      for (const line of saved) {
+        const time = transcriptTimeKey(line)
+        // A live line keeps its identity when its saved copy arrives.
+        if (unsavedKeys.delete(time)) rows.set(time, { ...line, id: undefined })
+        else rows.set(key(line), line)
+      }
+      return [...rows.values()].sort((a, b) => a.startMs - b.startMs)
     })
-    const off = window.yogurt.transcript.onSegment((l) => add([l], true))
-    void window.yogurt.transcript.get(id, { hidden: true }).then((saved) => { if (active) { add(saved, false); setLoaded(true) } })
+    void window.yogurt.transcript.get(id, { hidden: true }).then((saved) => { if (active) { mergeSaved(saved); setLoaded(true) } })
     // names settled after the meeting, or lines hidden or shown again: the saved lines replace the ones shown
     const offSpeakers = window.yogurt.transcript.onSpeakers((m) => {
       if (m !== id) return
-      void window.yogurt.transcript.get(id, { hidden: true }).then((saved) => setLines((cur) => {
-        const fresh = new Map(saved.map((l) => [key(l), l]))
-        const have = new Set(cur.map(key))
-        return [...cur.map((l) => fresh.get(key(l)) ?? l), ...saved.filter((l) => !have.has(key(l)))].sort((a, b) => a.startMs - b.startMs)
-      }))
+      void window.yogurt.transcript.get(id, { hidden: true }).then((saved) => { if (active) mergeSaved(saved) })
     })
     return () => { active = false; off(); offSpeakers() }
   }, [id])

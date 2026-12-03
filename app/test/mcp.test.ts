@@ -46,6 +46,9 @@ const call = async (mcp: Mcp, name: string, args: Record<string, unknown> = {}) 
   return { text: r.result.content.map((c) => c.text).join('\n'), isError: !!r.result.isError }
 }
 const json = async (mcp: Mcp, name: string, args: Record<string, unknown> = {}) => JSON.parse((await call(mcp, name, args)).text)
+const travelMeeting = (store: Store, startedAt: number) => store.createMeeting({
+  title: 'Travel planning', startedAt, endedAt: null, eventId: null, app: null, attendees: [], state: 'done',
+})
 
 describe('the MCP server', () => {
   it('says who it is and that it has tools, in the protocol version the app asked for when it knows it', async () => {
@@ -70,7 +73,7 @@ describe('the MCP server', () => {
       return [init.result.instructions, list.result.tools.find((t) => t.name === 'get_audio')!.description]
     }
     const mac = "A meeting's recording as files on this Mac: one per side (track me: the person's microphone; them: the other side of the call), AAC in .m4a. Gives paths, which apps on this Mac can open."
-    expect(await audioText()).toEqual(["Yogurt holds the person's meeting notes, transcripts and recordings on this Mac. Use list_meetings or search to find a meeting, then get_meeting, get_transcript or get_audio.", mac])
+    expect(await audioText()).toEqual(["CallTale holds the person's meeting notes, transcripts and recordings on this Mac. Use list_meetings or search to find a meeting, then get_meeting, get_transcript or get_audio.", mac])
     expect(await audioText('darwin')).toEqual(await audioText())
     for (const p of ['win32', 'linux']) {
       const [instructions, audio] = await audioText(p)
@@ -92,6 +95,7 @@ describe('the MCP server', () => {
     expect(r.isError).toBe(true)
     expect(r.text).toContain('Settings')
     expect(r.text).not.toContain('Budget')
+    expect(await call(mcp, 'list_meetings', { query: 'travel', before: '2026-11-02T00:00:00Z' })).toEqual(r)
   })
   it('lists meetings newest first, with who was in them, and finds them by words', async () => {
     const { mcp, older, newer } = setup()
@@ -100,6 +104,47 @@ describe('the MCP server', () => {
     expect(all[1]).toMatchObject({ title: 'Budget review', start: '2026-11-01T17:00:00.000Z', end: '2026-11-01T17:25:00.000Z', people: ['Ann Lee'], app: 'Zoom' })
     expect((await json(mcp, 'list_meetings', { limit: 1 })).map((m: { id: string }) => m.id)).toEqual([newer.id])
     expect((await json(mcp, 'list_meetings', { query: 'travel' })).map((m: { id: string }) => m.id)).toEqual([older.id])
+  })
+  it('applies the before cutoff before limiting matching meetings', async () => {
+    const { mcp, store, newer } = setup()
+    const latest = travelMeeting(store, newer.startedAt + 1_000)
+    const atCutoff = travelMeeting(store, newer.startedAt)
+    const firstEligible = travelMeeting(store, newer.startedAt - 1_000)
+    const secondEligible = travelMeeting(store, newer.startedAt - 2_000)
+    const args = { query: 'travel', limit: 1 }
+
+    expect((await json(mcp, 'list_meetings', args)).map((m: { id: string }) => m.id)).toEqual([latest.id])
+    const first = await json(mcp, 'list_meetings', { ...args, before: new Date(atCutoff.startedAt).toISOString() })
+    expect(first.map((m: { id: string }) => m.id)).toEqual([firstEligible.id])
+    const second = await json(mcp, 'list_meetings', { ...args, before: first[0].start })
+    expect(second.map((m: { id: string }) => m.id)).toEqual([secondEligible.id])
+  })
+  it('ignores malformed, blank and non-string before values with or without a query', async () => {
+    const { mcp } = setup()
+    for (const args of [{}, { query: 'travel' }]) {
+      const withoutCutoff = await json(mcp, 'list_meetings', args)
+      for (const before of ['not-a-date', '   ', 123]) {
+        expect(await json(mcp, 'list_meetings', { ...args, before })).toEqual(withoutCutoff)
+      }
+    }
+  })
+  it('accepts epoch zero as a strict cutoff with or without a query', async () => {
+    const { mcp, store } = setup()
+    const earlier = travelMeeting(store, -1)
+    travelMeeting(store, 0)
+    const before = new Date(0).toISOString()
+    for (const args of [{}, { query: 'travel' }]) {
+      const found = await json(mcp, 'list_meetings', { ...args, before })
+      expect(found.map((m: { id: string }) => m.id)).toEqual([earlier.id])
+    }
+  })
+  it('caps queried results at 100 after the cutoff', async () => {
+    const { mcp, store, newer } = setup()
+    const before = new Date(newer.startedAt).toISOString()
+    travelMeeting(store, newer.startedAt)
+    const eligible = Array.from({ length: 101 }, (_, i) => travelMeeting(store, newer.startedAt - i - 1))
+    const found = await json(mcp, 'list_meetings', { query: 'travel', before, limit: 500 })
+    expect(found.map((m: { id: string }) => m.id)).toEqual(eligible.slice(0, 100).map(m => m.id))
   })
   it("shares each meeting's calendar people with their emails", async () => {
     const { mcp, older, newer } = setup()
@@ -152,6 +197,7 @@ describe('the MCP server', () => {
     const { mcp, store, older, newer } = setup()
     store.trashMeeting(older.id, 1)
     expect((await json(mcp, 'list_meetings')).map((m: { id: string }) => m.id)).toEqual([newer.id])
+    expect(await json(mcp, 'list_meetings', { query: 'travel', before: new Date(newer.startedAt).toISOString() })).toEqual([])
     expect(await json(mcp, 'search', { query: 'travel' })).toEqual([])
     for (const tool of ['get_meeting', 'get_transcript', 'get_audio']) expect(await call(mcp, tool, { id: older.id })).toMatchObject({ isError: true, text: expect.stringContaining('No meeting') })
   })

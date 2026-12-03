@@ -5,6 +5,7 @@
  */
 import { language, t } from './i18n'
 import { docToMd, escapeText, mdToDoc, type PMNode } from './markdown'
+import { PRODUCT_HOME, PRODUCT_NAME } from './product'
 import { clock, turns } from './transcript'
 import type { Meeting, NoteStatus, Segment } from './types'
 
@@ -127,7 +128,7 @@ export function toMarkdownFile(meeting: Meeting, notes: string, segments: Segmen
   const when = new Date(meeting.startedAt).toLocaleString(language(), { dateStyle: 'long', timeStyle: 'short' })
   const title = meeting.title.replace(/\s+/g, ' ').trim()
   // a small credit on the date line: whoever the file is shared with can find the app
-  const credit = t('Recorded with {app}', { app: '[Yogurt](https://yogurt.so)' })
+  const credit = t('Recorded with {app}', { app: `[${PRODUCT_NAME}](${PRODUCT_HOME})` })
   const head = [`# ${escapeText(title)}`, '', `${when} · ${credit}`]
   const people = meeting.attendees.map((a) => a.name.trim()).filter(Boolean)
   if (people.length) head.push('', t('With: {names}', { names: people.join(', ') }))

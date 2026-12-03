@@ -1,7 +1,7 @@
 import { LoadingContent } from '../components/LoadingContent'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Check, ChevronDown, Copy, Download, ExternalLink, Globe, Lock, Upload, FileText } from 'lucide-react'
-import type { Access, AppVisibility, McpStatus, PermissionKind, PermissionStatus, SetupState, Theme, UpdateStatus } from '../../../shared/types'
+import type { Access, AppVisibility, CallTaleImportReport, McpStatus, PermissionKind, PermissionStatus, SetupState, Theme, UpdateStatus } from '../../../shared/types'
 import { notesDownloadText, notesUpgradeSize } from '../notesSetup'
 import { permissionCopy } from '../permissionCopy'
 import { LOCALES, t } from '../../../shared/i18n'
@@ -305,12 +305,24 @@ export function PermissionRow({ kind, status, onAsk }: { kind: PermissionKind; s
   )
 }
 
-type Said = { kind: 'exported'; count: number } | { kind: 'imported'; added: number; skipped: number } | { kind: 'error'; text: string; meetingId?: string }
+type Said = { kind: 'exported'; count: number } | { kind: 'imported'; added: number; skipped: number }
+  | ({ kind: 'calltale' } & CallTaleImportReport) | { kind: 'error'; text: string; meetingId?: string }
+
+const importCopy = {
+  title: 'Import CallTale notes',
+  help: 'Choose .md files from the folder shown in the original CallTale app’s Meeting Notes settings. Audio and attachments stay in their original files.',
+  busy: 'An import is already in progress.',
+  failed: "Couldn't import CallTale notes. Try again.",
+  limit: 'This selection is too large to import at once. Choose fewer files and try again.',
+  invalid: 'Could not read 1 CallTale export.', invalidMany: 'Could not read {count} CallTale exports.',
+  unsupported: 'Skipped 1 unsupported file.', unsupportedMany: 'Skipped {count} unsupported files.',
+  audio: 'Skipped 1 audio file.', audioMany: 'Skipped {count} audio files.',
+}
 
 /** every meeting to one file, and back: for a new Mac or after reinstalling */
 function Backup() {
   const [recording, setRecording] = useState(false)
-  const [busy, setBusy] = useState<'export' | 'import' | null>(null)
+  const [busy, setBusy] = useState<'export' | 'import' | 'calltale' | null>(null)
   const [said, setSaid] = useState<Said | null>(null)
   useEffect(() => {
     const check = () => void window.yogurt.backup.status().then((s) => setRecording(s.recording))
@@ -340,6 +352,19 @@ function Backup() {
     }[r.error]
     if (text) setSaid({ kind: 'error', text })
   }
+  const importCallTale = async () => {
+    setBusy('calltale'); setSaid(null)
+    const r = await window.yogurt.backup.importCallTale().catch(() => ({ ok: false, error: 'failed' } as const)).finally(() => setBusy(null))
+    if (r.ok) { setSaid({ ...r, kind: 'calltale' }); return }
+    const text = {
+      cancelled: '',
+      recording: t('You can import once the recording stops.'),
+      busy: t(importCopy.busy),
+      failed: t(importCopy.failed),
+      limit: t(importCopy.limit),
+    }[r.error]
+    if (text) setSaid({ kind: 'error', text })
+  }
   const pill = 'workspace-button'
   return (
     <>
@@ -353,8 +378,14 @@ function Backup() {
           <button data-testid="backup-import" disabled={!!busy || recording} onClick={() => void importAll()} className={pill}>
             <Upload size={14} aria-hidden="true" className="text-muted" />{busy === 'import' ? t('Importing…') : t('Import notes')}
           </button>
+          <button data-testid="calltale-import" disabled={!!busy || recording} onClick={() => void importCallTale()} className={pill} aria-describedby="calltale-import-help">
+            <Upload size={14} aria-hidden="true" className="text-muted" />{busy === 'calltale' ? t('Importing…') : t(importCopy.title)}
+          </button>
           {recording && <span data-testid="backup-wait" className="settings-description">{t('You can import once the recording stops.')}</span>}
         </div>
+        <p id="calltale-import-help" className="settings-description">
+          {t(importCopy.help)}
+        </p>
         <div aria-live="polite">
           {said && (
             <p data-testid="backup-said" data-kind={said.kind} className={`settings-backup-status ${said.kind === 'error' ? 'text-danger' : 'text-ink'}`}>
@@ -365,6 +396,13 @@ function Backup() {
               {said.kind === 'imported' && <span className="flex items-center gap-1.5"><Check size={14} aria-hidden="true" className="text-muted" />
                 {said.added ? t('Added {count} meetings.', { count: said.added }) : t('Nothing new in this backup.')}
                 {said.skipped > 0 && ' ' + t('{count} were already here.', { count: said.skipped })}</span>}
+              {said.kind === 'calltale' && <span>{[
+                said.added > 0 && t('Added {count} meetings.', { count: said.added }),
+                said.skipped > 0 && t('{count} were already here.', { count: said.skipped }),
+                said.invalid > 0 && t(said.invalid === 1 ? importCopy.invalid : importCopy.invalidMany, { count: said.invalid }),
+                said.unsupported > 0 && t(said.unsupported === 1 ? importCopy.unsupported : importCopy.unsupportedMany, { count: said.unsupported }),
+                said.audio > 0 && t(said.audio === 1 ? importCopy.audio : importCopy.audioMany, { count: said.audio }),
+              ].filter(Boolean).join(' ')}</span>}
               {said.kind === 'error' && <>{said.text}{said.meetingId && <button data-testid="backup-open-note" className="ghost-btn" onClick={() => window.yogurt.nav.go(`/note/${said.meetingId}`)}>{t('Open note')}</button>}</>}
             </p>
           )}

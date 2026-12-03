@@ -23,11 +23,11 @@ const win = process.platform === 'win32'
 const app = join(here, '..')
 const bin = join(app, 'resources', 'bin')
 const exe = (name) => (win ? `${name}.exe` : name)
-/** crate folder in native/, and the program it builds */
+/** Crate folder in native/, its binary, and an installed name when different. */
 const CRATES = [
   [win ? 'yogurt-audio-win' : 'yogurt-audio-linux', 'yogurt-audio'],
   ['yogurt-system', 'yogurt-system'],
-  ['yogurt-mcp-relay', 'yogurt-mcp'],
+  ['yogurt-mcp-relay', 'yogurt-mcp', 'calltale-mcp'],
 ]
 
 /** newest change to anything a crate builds from */
@@ -46,10 +46,10 @@ const run = (cmd, args, opts) => {
 }
 
 mkdirSync(bin, { recursive: true })
-for (const [crate, name] of CRATES) {
+for (const [crate, name, installed = name] of CRATES) {
   const dir = join(app, 'native', crate)
-  const out = join(bin, exe(name))
-  if (existsSync(out) && statSync(out).mtimeMs > newest(dir)) { console.log(`${exe(name)} is up to date`); continue }
+  const out = join(bin, exe(installed))
+  if (existsSync(out) && statSync(out).mtimeMs > newest(dir)) { console.log(`${exe(installed)} is up to date`); continue }
   // the crate's own pinned toolchain (rust-toolchain.toml), installed when rustup doesn't have it yet
   spawnSync('rustup', ['toolchain', 'install'], { cwd: dir, stdio: 'inherit' })
   // libopus 1.3.1 (the recorder's encoder, built from source) asks for an old CMake policy that CMake 4 refuses
@@ -58,6 +58,7 @@ for (const [crate, name] of CRATES) {
   if (!win) chmodSync(out, 0o755)
   console.log(`built ${out}`)
 }
+rmSync(join(bin, exe('yogurt-mcp')), { force: true })
 
 // The word list a Mac has in /usr/share/dict/words (Webster's Second International, 1934, public domain), from FreeBSD at a
 // pinned commit: lowercase respelling (main/vocab.ts) needs to know everyday words, and Windows has no list of its own

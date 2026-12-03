@@ -3,6 +3,11 @@ import type { LiveWord } from './liveWords'
 /** A transcript line as the view needs it */
 type Said = { track: 'me' | 'them'; startMs: number; endMs: number; speaker: string | null; speakerColor?: number }
 
+export type TranscriptLineIdentity = { track: string; startMs: number; id?: number }
+export const transcriptTimeKey = (line: TranscriptLineIdentity) => `${line.track}:${line.startMs}`
+/** Saved rows can share a timestamp. Live rows keep their time key until the view is reopened. */
+export const transcriptLineKey = (line: TranscriptLineIdentity) => line.id == null ? transcriptTimeKey(line) : `segment:${line.id}`
+
 /** Preserve chronology: neither real speech nor live words can be crossed by an echo disclosure. */
 export function echoRuns<L extends { track: string; hidden?: boolean; echoConfident?: boolean }>(lines: L[]): Array<{ echo: boolean; lines: L[] }> {
   const runs: Array<{ echo: boolean; lines: L[] }> = []

@@ -1,3 +1,5 @@
+import { PRODUCT_NAME } from './product'
+
 /**
  * The interface in the user's language. English text is the key: t('New conversation') looks it up in the
  * language's table and falls back to the English. Tables live in shared/locales/<id>.json; en.json
@@ -69,18 +71,24 @@ const tables: Record<string, Table> = Object.fromEntries(
     .map(([path, table]) => [path.replace(/^.*\/|\.json$/g, ''), table]),
 )
 
-/** One lookup: the language's entry, else English; a plural picked by count; blanks filled */
-export function translate(source: Record<string, Table>, lang: string, text: string, vars?: Vars): string {
-  let entry = source[lang]?.[text] ?? source.en?.[text] ?? text
-  if (typeof entry !== 'string') {
-    const n = typeof vars?.count === 'number' ? vars.count : 0
-    entry = entry[new Intl.PluralRules(lang).select(n)] ?? entry.other ?? text
-  }
+function template(source: Record<string, Table>, lang: string, text: string, vars?: Vars): string {
+  const entry = source[lang]?.[text] ?? source.en?.[text] ?? text
+  if (typeof entry === 'string') return entry
+  const count = typeof vars?.count === 'number' ? vars.count : 0
+  return entry[new Intl.PluralRules(lang).select(count)] ?? entry.other ?? text
+}
+
+function fill(lang: string, entry: string, vars?: Vars): string {
   if (!vars) return entry
   return entry.replace(/\{(\w+)\}/g, (all, k: string) => {
     const v = vars[k]
     return v === undefined ? all : typeof v === 'number' ? new Intl.NumberFormat(lang).format(v) : v
   })
+}
+
+/** One lookup: the language's entry, else English; a plural picked by count; blanks filled */
+export function translate(source: Record<string, Table>, lang: string, text: string, vars?: Vars): string {
+  return fill(lang, template(source, lang, text, vars), vars)
 }
 
 let current = 'en'
@@ -98,7 +106,7 @@ export function onLanguage(l: () => void) {
   return () => { listeners.delete(l) }
 }
 
-/** The text in the current language */
-export const t = (text: string, vars?: Vars) => translate(tables, current, text, vars)
+/** Reuse the upstream translations with the desktop product name. Apply it before inserting the user's words. */
+export const t = (text: string, vars?: Vars) => fill(current, template(tables, current, text, vars).replaceAll('Yogurt', PRODUCT_NAME), vars)
 /** Marks text to translate where it's shown (lists and constants); returns it unchanged */
 export const msg = (text: string) => text

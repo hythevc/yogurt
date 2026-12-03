@@ -17,6 +17,9 @@ export type OnboardingPlan = { intro: boolean; steps: OnboardingStep[] }
 /** a permission still off after the first run, for home's Finish setup */
 export type MissingPermission = { kind: PermissionKind; status: Access; essential: boolean }
 export type DeleteRecordingResult = 'deleted' | 'missing' | 'recording' | 'not-transcribed' | 'kept' | 'failed'
+export type CallTaleImportReport = { added: number; skipped: number; invalid: number; unsupported: number; audio: number }
+export type CallTaleImportResult = ({ ok: true } & CallTaleImportReport)
+  | { ok: false; error: 'cancelled' | 'recording' | 'busy' | 'failed' | 'limit' }
 
 export type Theme = 'light' | 'dark' | 'system'
 export type AppVisibility = 'both' | 'menu-bar' | 'dock'
@@ -148,6 +151,7 @@ export type YogurtApi = {
     /** asks where to save a Markdown file, then writes it */
     save(meetingId: string, side: 'mine' | 'enhanced'): Promise<'saved' | 'cancelled' | 'failed'>
   }
+  research: ResearchApi
   /** every meeting in one file and back (Settings): import adds the ones that are not here, never changes one that is */
   /** AI apps on this Mac reading meetings through MCP (Settings) */
   mcp: {
@@ -173,6 +177,8 @@ export type YogurtApi = {
     export(): Promise<{ ok: true; meetings: number } | { ok: false; error: 'cancelled' | 'failed' } | { ok: false; error: 'unsaved'; meetingId: string }>
     /** asks for a backup, then adds what is new in it */
     import(): Promise<{ ok: true; added: number; skipped: number } | { ok: false; error: 'cancelled' | 'recording' | 'newer' | 'invalid' | 'failed' }>
+    /** asks for CallTale Markdown exports, then adds missing meetings */
+    importCallTale(): Promise<CallTaleImportResult>
     /** the file just exported, in Finder */
     show(): void
   }
@@ -363,6 +369,23 @@ export type SearchResult = { meetingId: string; title: string; startedAt: number
  * Where a meeting's enhanced notes are: idle (none yet, the meeting may still be on), waiting (for the transcript or
  * the model), writing (draft streaming in), done (enhanced saved), failed, or empty (nothing was said or typed)
  */
+export type ResearchContent = 'notes' | 'summary' | 'transcript'
+export type ResearchError = 'unavailable' | 'signed-out' | 'invalid' | 'network' | 'rate-limited' | 'code' | 'access' | 'conflict' | 'gone' | 'limit' | 'changed' | 'empty' | 'uncertain'
+export type ResearchResult<T> = { ok: true; value: T } | { ok: false; error: ResearchError }
+export type ResearchProjectChoice = { id: string; name: string }
+export type ResearchPreview = { id: string; title: string; text: string; project: ResearchProjectChoice; revising?: boolean }
+export type ResearchApi = {
+  status(): Promise<boolean>
+  open(): Promise<ResearchResult<{ flowId: string; signedIn: boolean }>>
+  close(flowId: string): Promise<void>
+  requestCode(flowId: string, email: string): Promise<ResearchResult<void>>
+  verifyCode(flowId: string, code: string): Promise<ResearchResult<void>>
+  signOut(flowId: string): Promise<void>
+  projects(flowId: string): Promise<ResearchResult<ResearchProjectChoice[]>>
+  preview(flowId: string, meetingId: string, projectId: string, content: ResearchContent): Promise<ResearchResult<ResearchPreview>>
+  publish(flowId: string, previewId: string): Promise<ResearchResult<void>>
+}
+
 export type NoteStatus = 'idle' | 'waiting' | 'writing' | 'done' | 'failed' | 'empty' | 'stopped'
 export type NoteSide = 'mine' | 'enhanced'
 export type NoteSaveResult = { revision: number; status: 'saved' | 'failed'; retained?: boolean; reason?: 'too-long' }

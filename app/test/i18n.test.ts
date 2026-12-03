@@ -32,6 +32,11 @@ describe('t', () => {
   it('is the English text in English, with the blanks filled', () => {
     expect(t('Deleted {name}', { name: 'notes.txt' })).toBe('Deleted notes.txt')
   })
+  it('uses the desktop product name in translated copy and leaves values supplied by the user intact', () => {
+    expect(t('Yogurt {version}', { version: 'Yogurt' })).toBe('CallTale Yogurt')
+    setLanguage('de')
+    expect(t('Open Yogurt')).toBe('CallTale öffnen')
+  })
   it('uses the translation, and English where one is missing', () => {
     const table = { de: { 'New chat': 'Neuer Chat' } }
     expect(translate(table, 'de', 'New chat')).toBe('Neuer Chat')
